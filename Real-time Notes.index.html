@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Real-time Notes</title>
+    
+    <!-- Mobile App Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#3a93e3">
+    
+    <!-- Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --sky-top: #3a93e3;
+            --sky-bottom: #87c5f3;
+            --grass-top: #58b63a;
+            --grass-bottom: #3e8e24;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Poppins', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            min-height: 100vh;
+            background: linear-gradient(to bottom, var(--sky-top) 0%, var(--sky-bottom) 60%, var(--grass-top) 60%, var(--grass-bottom) 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* --- BACKGROUND ANIMATIONS --- */
+        
+        .scene-layer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Let clicks pass through */
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        /* Birds */
+        .bird {
+            position: absolute;
+            color: rgba(0,0,0,0.4);
+            font-size: 1rem;
+            animation: fly linear infinite;
+        }
+
+        .bird:nth-child(1) { top: 10%; left: -10%; animation-duration: 15s; font-size: 0.8rem; }
+        .bird:nth-child(2) { top: 15%; left: -10%; animation-duration: 12s; animation-delay: 2s; }
+        .bird:nth-child(3) { top: 8%; left: -10%; animation-duration: 18s; animation-delay: 5s; font-size: 0.6rem; }
+
+        @keyframes fly {
+            0% { transform: translateX(-10vw) translateY(0) rotate(5deg); }
+            50% { transform: translateX(50vw) translateY(-20px) rotate(0deg); }
+            100% { transform: translateX(110vw) translateY(10px) rotate(-5deg); }
+        }
+
+        /* Clouds */
+        .cloud {
+            position: absolute;
+            background: rgba(255,255,255,0.6);
+            border-radius: 50px;
+            animation: float linear infinite;
+        }
+        
+        .cloud::after, .cloud::before {
+            content: '';
+            position: absolute;
+            background: inherit;
+            border-radius: 50%;
+        }
+
+        /* Cloud Shapes */
+        .cloud.one { width: 100px; height: 40px; top: 15%; left: -150px; animation-duration: 35s; }
+        .cloud.one::after { width: 50px; height: 50px; top: -25px; left: 15px; }
+        .cloud.one::before { width: 40px; height: 40px; top: -15px; left: 45px; }
+
+        .cloud.two { width: 140px; height: 50px; top: 25%; left: -150px; animation-duration: 45s; animation-delay: 10s; opacity: 0.4; }
+        .cloud.two::after { width: 60px; height: 60px; top: -30px; left: 20px; }
+        .cloud.two::before { width: 50px; height: 50px; top: -20px; left: 60px; }
+
+        @keyframes float {
+            0% { transform: translateX(-200px); }
+            100% { transform: translateX(120vw); }
+        }
+
+        /* --- APP UI --- */
+
+        .app-container {
+            z-index: 10;
+            width: 100%;
+            max-width: 1000px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            padding: 15px 20px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.4);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            margin-bottom: 25px;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #fff;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .add-btn {
+            background: white;
+            color: var(--grass-top);
+            border: none;
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            font-size: 1.2rem;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            transition: transform 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .add-btn:active { transform: scale(0.9); }
+
+        /* Notes Grid */
+        .notes-grid {
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+            padding-bottom: 80px; /* Space for scrolling */
+        }
+
+        /* Note Card */
+        .note {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            animation: popIn 0.3s ease-out;
+            position: relative;
+            transition: transform 0.2s;
+        }
+
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .note:focus-within {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+            z-index: 20;
+        }
+
+        .note-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .note-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            border: none;
+            background: transparent;
+            width: 85%;
+            color: #333;
+        }
+
+        .delete-btn {
+            background: transparent;
+            border: none;
+            color: #ff6b6b;
+            font-size: 1rem;
+            cursor: pointer;
+            padding: 5px;
+            opacity: 0.6;
+        }
+        .delete-btn:hover { opacity: 1; }
+
+        .note-body {
+            border: none;
+            resize: none;
+            background: transparent;
+            width: 100%;
+            min-height: 120px;
+            font-size: 1rem; /* 16px prevents zoom on iOS */
+            color: #555;
+            line-height: 1.5;
+        }
+
+        /* Status Indicator */
+        .status {
+            position: fixed;
+            bottom: 20px;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            opacity: 0;
+            transition: opacity 0.5s;
+            pointer-events: none;
+        }
+        .status.show { opacity: 1; }
+
+        @media (max-width: 600px) {
+            .notes-grid { grid-template-columns: 1fr; }
+            h1 span { display: none; }
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- Animation Layer -->
+    <div class="scene-layer">
+        <div class="bird"><i class="fas fa-dove"></i></div>
+        <div class="bird"><i class="fas fa-dove"></i></div>
+        <div class="bird"><i class="fas fa-dove"></i></div>
+        <div class="cloud one"></div>
+        <div class="cloud two"></div>
+    </div>
+
+    <!-- App Content -->
+    <div class="app-container">
+        <header>
+            <div class="logo">
+                <i class="fas fa-bolt" style="color: #ffd700;"></i>
+                Real-time Notes
+            </div>
+            <button class="add-btn" id="add-btn">
+                <i class="fas fa-plus"></i>
+            </button>
+        </header>
+
+        <div class="notes-grid" id="notes-container">
+            <!-- Notes injected here -->
+        </div>
+    </div>
+
+    <div class="status" id="status-msg">Saved</div>
+
+    <script>
+        // DOM Elements
+        const addBtn = document.getElementById('add-btn');
+        const container = document.getElementById('notes-container');
+        const statusMsg = document.getElementById('status-msg');
+
+        // State
+        let notes = JSON.parse(localStorage.getItem('realtime-notes')) || [];
+
+        // Initialize
+        renderNotes();
+
+        // Add Note Logic
+        addBtn.addEventListener('click', () => {
+            const newNote = {
+                id: Date.now(),
+                title: "",
+                content: ""
+            };
+            notes.unshift(newNote); // Add to top
+            saveToLocal();
+            renderNotes();
+        });
+
+        // Save Function
+        function saveToLocal() {
+            localStorage.setItem('realtime-notes', JSON.stringify(notes));
+            showSavedStatus();
+        }
+
+        // Render Function
+        function renderNotes() {
+            container.innerHTML = "";
+            
+            notes.forEach(note => {
+                const noteEl = document.createElement('div');
+                noteEl.classList.add('note');
+                
+                noteEl.innerHTML = `
+                    <div class="note-header">
+                        <input type="text" class="note-title" placeholder="Title" value="${note.title}">
+                        <button class="delete-btn" aria-label="Delete note"><i class="fas fa-trash"></i></button>
+                    </div>
+                    <textarea class="note-body" placeholder="Start typing...">${note.content}</textarea>
+                `;
+
+                // Event Listeners for this specific note
+                const titleInput = noteEl.querySelector('.note-title');
+                const bodyInput = noteEl.querySelector('.note-body');
+                const delBtn = noteEl.querySelector('.delete-btn');
+
+                // Real-time Saving
+                titleInput.addEventListener('input', (e) => {
+                    note.title = e.target.value;
+                    saveToLocal();
+                });
+
+                bodyInput.addEventListener('input', (e) => {
+                    note.content = e.target.value;
+                    saveToLocal();
+                });
+
+                // Delete Logic
+                delBtn.addEventListener('click', () => {
+                    if(confirm("Delete this note?")) {
+                        notes = notes.filter(n => n.id !== note.id);
+                        saveToLocal();
+                        // Animate deletion
+                        noteEl.style.transform = 'scale(0.8)';
+                        noteEl.style.opacity = '0';
+                        setTimeout(renderNotes, 200);
+                    }
+                });
+
+                container.appendChild(noteEl);
+            });
+        }
+
+        // Little "Saved" popup toast
+        let timeout;
+        function showSavedStatus() {
+            statusMsg.classList.add('show');
+            clearTimeout(timeout);
+            timeout = setTimeout(() => {
+                statusMsg.classList.remove('show');
+            }, 1000);
+        }
+
+    </script>
+</body>
+</html>
